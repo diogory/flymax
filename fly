@@ -1,417 +1,417 @@
-local Players=game:GetService("Players")
-local UIS=game:GetService("UserInputService")
-local RunService=game:GetService("RunService")
-local TweenService=game:GetService("TweenService")
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 
-local Player=Players.LocalPlayer
-local PlayerGui=Player:WaitForChild("PlayerGui")
+local Player = Players.LocalPlayer
+local PlayerGui = Player:WaitForChild("PlayerGui")
 
-local Old=PlayerGui:FindFirstChild("DHub")
-if Old then Old:Destroy() end
+local S = 2 / 3
 
-local Config={
-	FlySpeed=60,
-	VerticalSpeed=30,
-	WalkSpeed=32,
-	JumpPower=50
+local function PX(Value)
+	return math.floor(Value * S + 0.5)
+end
+
+local function UDim2Scale(XS, XO, YS, YO)
+	return UDim2.new(XS, PX(XO), YS, PX(YO))
+end
+
+local Config = {
+	FlySpeed = 60,
+	WalkSpeed = 32,
+	JumpPower = 50
 }
 
-local State={
-	Fly=false,
-	Speed=false,
-	InfiniteJump=false,
-	NoClip=false
+local State = {
+	Fly = false,
+	Speed = false,
+	InfiniteJump = false,
+	NoClip = false,
+	MenuOpen = false,
+	Rising = false,
+	Descending = false
 }
 
 local Character
 local Humanoid
 local RootPart
 
-local OriginalSpeed=16
-local OriginalAutoRotate=true
+local OriginalSpeed = 16
+local CollisionBackup = {}
 
-local Attachment
-local Velocity
+local FlyAttachment
+local FlyVelocity
 local NoClipConnection
+local FlyConnection
+local CharacterConnection
 
-local CollisionBackup={}
-local Held={}
-local VerticalDirection=0
+local function New(Class, Properties, Parent)
+	local Object = Instance.new(Class)
 
-local MenuOpen=false
-local MenuBusy=false
-local MenuScale=1
-local CameraConnection
-
-local C={
-	Background=Color3.fromRGB(17,17,17),
-	Panel=Color3.fromRGB(25,25,25),
-	Button=Color3.fromRGB(35,35,35),
-	Border=Color3.fromRGB(70,70,70),
-	White=Color3.fromRGB(255,255,255),
-	Green=Color3.fromRGB(35,170,95),
-	Red=Color3.fromRGB(145,40,40),
-	Blue=Color3.fromRGB(35,90,145)
-}
-
-local function New(class,properties,parent)
-	local object=Instance.new(class)
-	for key,value in pairs(properties or {}) do
-		object[key]=value
+	for Property, Value in pairs(Properties) do
+		Object[Property] = Value
 	end
-	object.Parent=parent
-	return object
+
+	Object.Parent = Parent
+
+	return Object
 end
 
-local function Corner(object,radius)
-	New("UICorner",{
-		CornerRadius=UDim.new(0,radius)
-	},object)
+local function Corner(Object, Radius)
+	New("UICorner", {
+		CornerRadius = UDim.new(0, PX(Radius))
+	}, Object)
 end
 
-local function Stroke(object,color,thickness)
-	New("UIStroke",{
-		Color=color or C.Border,
-		Thickness=thickness or 1
-	},object)
+local function Stroke(Object, Color, Thickness)
+	New("UIStroke", {
+		Color = Color,
+		Thickness = PX(Thickness),
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	}, Object)
 end
 
-local function MakeButton(parent,text,size,position,color)
-	local object=New("TextButton",{
-		Size=size,
-		Position=position,
-		BackgroundColor3=color or C.Button,
-		BorderSizePixel=0,
-		Text=text,
-		TextColor3=C.White,
-		TextSize=15,
-		Font=Enum.Font.GothamBold,
-		AutoButtonColor=true
-	},parent)
-	Corner(object,9)
-	return object
+local function MakeLabel(Parent, Text, Position, Size, TextSize, Color)
+	return New("TextLabel", {
+		BackgroundTransparency = 1,
+		Position = Position,
+		Size = Size,
+		Font = Enum.Font.GothamBold,
+		Text = Text,
+		TextColor3 = Color or Color3.fromRGB(235, 240, 245),
+		TextSize = PX(TextSize),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Center
+	}, Parent)
 end
 
-local function MakeLabel(parent,text,size,position,textSize,color)
-	return New("TextLabel",{
-		Size=size,
-		Position=position,
-		BackgroundTransparency=1,
-		Text=text,
-		TextColor3=color or C.White,
-		TextSize=textSize,
-		Font=Enum.Font.GothamBold,
-		TextXAlignment=Enum.TextXAlignment.Left
-	},parent)
+local function MakeButton(Parent, Text, Position, Size, Background, TextColor)
+	local Button = New("TextButton", {
+		Position = Position,
+		Size = Size,
+		BackgroundColor3 = Background,
+		BorderSizePixel = 0,
+		AutoButtonColor = true,
+		Font = Enum.Font.GothamBold,
+		Text = Text,
+		TextColor3 = TextColor or Color3.fromRGB(255, 255, 255),
+		TextSize = PX(15)
+	}, Parent)
+
+	Corner(Button, 7)
+
+	return Button
 end
 
-local GUI=New("ScreenGui",{
-	Name="DHub",
-	ResetOnSpawn=false,
-	IgnoreGuiInset=true,
-	DisplayOrder=999,
-	ZIndexBehavior=Enum.ZIndexBehavior.Sibling
-},PlayerGui)
+local ScreenGui = New("ScreenGui", {
+	Name = "DHub",
+	ResetOnSpawn = false,
+	IgnoreGuiInset = true,
+	DisplayOrder = 999,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+}, PlayerGui)
 
-local Launcher=MakeButton(
-	GUI,
-	"D",
-	UDim2.fromOffset(60,60),
-	UDim2.new(.188,0,.23,0),
-	Color3.new(0,0,0)
-)
+local Launcher = New("TextButton", {
+	Name = "Launcher",
+	Size = UDim2.fromOffset(PX(60), PX(60)),
+	Position = UDim2.new(0.188, 0, 0.23, 0),
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	BackgroundColor3 = Color3.fromRGB(8, 12, 17),
+	BorderSizePixel = 0,
+	Text = "D",
+	TextColor3 = Color3.fromRGB(0, 220, 255),
+	Font = Enum.Font.GothamBlack,
+	TextSize = PX(34),
+	AutoButtonColor = true
+}, ScreenGui)
 
-Launcher.AnchorPoint=Vector2.new(.5,.5)
-Launcher.TextSize=34
-Launcher.Font=Enum.Font.GothamBlack
-Corner(Launcher,15)
-Stroke(Launcher,Color3.fromRGB(100,100,100),1.5)
+Corner(Launcher, 13)
+Stroke(Launcher, Color3.fromRGB(0, 210, 255), 2)
 
-local Menu=New("Frame",{
-	Name="Menu",
-	Size=UDim2.fromOffset(500,370),
-	Position=UDim2.fromScale(.5,.5),
-	AnchorPoint=Vector2.new(.5,.5),
-	BackgroundColor3=C.Background,
-	BorderSizePixel=0,
-	Visible=false
-},GUI)
+local Menu = New("Frame", {
+	Name = "MainMenu",
+	Size = UDim2.fromOffset(PX(500), PX(370)),
+	Position = UDim2.new(0.5, 0, 0.5, 0),
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	BackgroundColor3 = Color3.fromRGB(19, 23, 30),
+	BorderSizePixel = 0,
+	Visible = false
+}, ScreenGui)
 
-Corner(Menu,14)
-Stroke(Menu,C.Border,1.5)
+Corner(Menu, 12)
+Stroke(Menu, Color3.fromRGB(0, 205, 255), 1.5)
 
-local MenuScaleUI=New("UIScale",{
-	Scale=1
-},Menu)
+local MenuScale = New("UIScale", {
+	Scale = 1
+}, Menu)
 
-local Header=New("Frame",{
-	Size=UDim2.new(1,0,0,44),
-	BackgroundColor3=C.Panel,
-	BorderSizePixel=0
-},Menu)
+local Header = New("Frame", {
+	Size = UDim2.new(1, 0, 0, PX(44)),
+	BackgroundColor3 = Color3.fromRGB(11, 15, 21),
+	BorderSizePixel = 0
+}, Menu)
 
-Corner(Header,14)
+Corner(Header, 11)
 
 MakeLabel(
 	Header,
 	"D HUB",
-	UDim2.new(1,-65,1,0),
-	UDim2.fromOffset(17,0),
-	19
+	UDim2.fromOffset(PX(15), 0),
+	UDim2.new(0, PX(180), 1, 0),
+	22,
+	Color3.fromRGB(0, 220, 255)
 )
 
-local Close=MakeButton(
+local CloseButton = MakeButton(
 	Header,
 	"X",
-	UDim2.fromOffset(34,32),
-	UDim2.new(1,-43,.5,-16),
-	C.Red
+	UDim2.new(1, -PX(39), 0, PX(5)),
+	UDim2.fromOffset(PX(32), PX(32)),
+	Color3.fromRGB(150, 45, 55)
 )
 
-local function NumberInput(title,key,y)
+local function NumberInput(Parent, Name, Default, Position, Callback)
+	local Container = New("Frame", {
+		Position = Position,
+		Size = UDim2.fromOffset(PX(205), PX(55)),
+		BackgroundTransparency = 1
+	}, Parent)
+
 	MakeLabel(
-		Menu,
-		title,
-		UDim2.fromOffset(205,22),
-		UDim2.fromOffset(18,y),
-		13
+		Container,
+		Name,
+		UDim2.fromOffset(0, 0),
+		UDim2.new(1, 0, 0, PX(20)),
+		11,
+		Color3.fromRGB(160, 180, 195)
 	)
 
-	local Box=New("TextBox",{
-		Size=UDim2.fromOffset(205,38),
-		Position=UDim2.fromOffset(18,y+25),
-		BackgroundColor3=Color3.fromRGB(31,31,31),
-		BorderSizePixel=0,
-		Text=tostring(Config[key]),
-		PlaceholderText="Enter value",
-		TextColor3=C.White,
-		PlaceholderColor3=Color3.fromRGB(120,120,120),
-		TextSize=15,
-		Font=Enum.Font.Gotham,
-		ClearTextOnFocus=false
-	},Menu)
+	local Input = New("TextBox", {
+		Position = UDim2.fromOffset(0, PX(21)),
+		Size = UDim2.fromOffset(PX(205), PX(30)),
+		BackgroundColor3 = Color3.fromRGB(38, 45, 55),
+		BorderSizePixel = 0,
+		ClearTextOnFocus = false,
+		Font = Enum.Font.GothamBold,
+		Text = tostring(Default),
+		TextColor3 = Color3.fromRGB(255, 255, 255),
+		TextSize = PX(14),
+		PlaceholderText = "Enter value",
+		PlaceholderColor3 = Color3.fromRGB(130, 140, 150)
+	}, Container)
 
-	Corner(Box,8)
-	Stroke(Box,C.Border,1)
+	Corner(Input, 6)
 
-	Box.FocusLost:Connect(function()
-		local value=tonumber(Box.Text)
+	Input.FocusLost:Connect(function()
+		local Value = tonumber(Input.Text)
 
-		if not value then
-			Box.Text=tostring(Config[key])
+		if not Value then
+			Input.Text = tostring(Default)
 			return
 		end
 
-		value=math.clamp(math.floor(value),1,999999)
-		Config[key]=value
-		Box.Text=tostring(value)
+		Value = math.clamp(Value, 1, 500)
 
-		if key=="WalkSpeed" and Humanoid and State.Speed then
-			Humanoid.WalkSpeed=value
-		elseif key=="JumpPower" and Humanoid then
-			Humanoid.UseJumpPower=true
-			Humanoid.JumpPower=value
-		end
+		Input.Text = tostring(Value)
+		Callback(Value)
 	end)
+
+	return Input
 end
 
-NumberInput("FLY SPEED","FlySpeed",65)
-NumberInput("WALK SPEED","WalkSpeed",145)
-NumberInput("JUMP POWER","JumpPower",225)
+local FlyInput = NumberInput(
+	Menu,
+	"FLY SPEED",
+	Config.FlySpeed,
+	UDim2.fromOffset(PX(18), PX(62)),
+	function(Value)
+		Config.FlySpeed = Value
+	end
+)
+
+local WalkInput = NumberInput(
+	Menu,
+	"WALK SPEED",
+	Config.WalkSpeed,
+	UDim2.fromOffset(PX(18), PX(142)),
+	function(Value)
+		Config.WalkSpeed = Value
+
+		if State.Speed and Humanoid then
+			Humanoid.WalkSpeed = Value
+		end
+	end
+)
+
+local JumpInput = NumberInput(
+	Menu,
+	"JUMP POWER",
+	Config.JumpPower,
+	UDim2.fromOffset(PX(18), PX(222)),
+	function(Value)
+		Config.JumpPower = Value
+
+		if Humanoid then
+			Humanoid.UseJumpPower = true
+			Humanoid.JumpPower = Value
+		end
+	end
+)
+
+local ToggleButtons = {}
+
+local function AddToggle(Name, Position, Callback)
+	local Button = MakeButton(
+		Menu,
+		Name .. " : OFF",
+		UDim2.fromOffset(PX(275), PX(Position)),
+		UDim2.fromOffset(PX(205), PX(45)),
+		Color3.fromRGB(43, 50, 61)
+	)
+
+	Button.TextSize = PX(13)
+
+	ToggleButtons[Name] = Button
+
+	Button.MouseButton1Click:Connect(function()
+		Callback()
+	end)
+
+	return Button
+end
+
+local function RefreshToggle(Name, Enabled)
+	local Button = ToggleButtons[Name]
+
+	if not Button then
+		return
+	end
+
+	Button.Text = Name .. (Enabled and " : ON" or " : OFF")
+
+	Button.BackgroundColor3 = Enabled
+		and Color3.fromRGB(0, 135, 160)
+		or Color3.fromRGB(43, 50, 61)
+end
+
+local FlyPad = New("Frame", {
+	Name = "FlyPad",
+	Size = UDim2.fromOffset(PX(200), PX(135)),
+	Position = UDim2.new(0.903, 0, 0.24, 0),
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	BackgroundColor3 = Color3.fromRGB(15, 20, 27),
+	BorderSizePixel = 0,
+	Visible = false
+}, ScreenGui)
+
+Corner(FlyPad, 10)
+Stroke(FlyPad, Color3.fromRGB(0, 205, 255), 1.5)
 
 MakeLabel(
-	Menu,
-	"MAX VALUE: 999999",
-	UDim2.fromOffset(205,20),
-	UDim2.fromOffset(18,325),
-	10,
-	Color3.fromRGB(115,115,115)
+	FlyPad,
+	"FLY CONTROL",
+	UDim2.fromOffset(PX(9), PX(2)),
+	UDim2.new(1, -PX(18), 0, PX(25)),
+	12,
+	Color3.fromRGB(0, 220, 255)
 )
 
-local ToggleButtons={}
-
-local function AddToggle(title,key,y)
-	local Button=MakeButton(
-		Menu,
-		"",
-		UDim2.fromOffset(205,48),
-		UDim2.fromOffset(275,y)
-	)
-
-	MakeLabel(
-		Button,
-		title,
-		UDim2.new(1,-65,1,0),
-		UDim2.fromOffset(13,0),
-		13
-	)
-
-	local Indicator=New("Frame",{
-		Size=UDim2.fromOffset(37,22),
-		Position=UDim2.new(1,-49,.5,-11),
-		BackgroundColor3=Color3.fromRGB(75,75,75),
-		BorderSizePixel=0
-	},Button)
-
-	Corner(Indicator,20)
-
-	local Dot=New("Frame",{
-		Size=UDim2.fromOffset(16,16),
-		Position=UDim2.fromOffset(3,3),
-		BackgroundColor3=C.White,
-		BorderSizePixel=0
-	},Indicator)
-
-	Corner(Dot,20)
-
-	ToggleButtons[key]={
-		Button=Button,
-		Indicator=Indicator,
-		Dot=Dot
-	}
-end
-
-AddToggle("FLY","Fly",65)
-AddToggle("SPEED","Speed",127)
-AddToggle("INFINITE JUMP","InfiniteJump",189)
-AddToggle("NO CLIP","NoClip",251)
-
-local FlyPad=New("Frame",{
-	Name="FlyPad",
-	Size=UDim2.fromOffset(200,135),
-	Position=UDim2.new(.903,0,.24,0),
-	AnchorPoint=Vector2.new(.5,.5),
-	BackgroundColor3=C.Background,
-	BorderSizePixel=0,
-	Visible=false
-},GUI)
-
-Corner(FlyPad,13)
-Stroke(FlyPad,C.Border,1.5)
-
-New("TextLabel",{
-	Size=UDim2.new(1,0,0,29),
-	BackgroundTransparency=1,
-	Text="FLIGHT",
-	TextColor3=C.White,
-	TextSize=13,
-	Font=Enum.Font.GothamBold
-},FlyPad)
-
-local Rise=MakeButton(
+local RiseButton = MakeButton(
 	FlyPad,
 	"+",
-	UDim2.fromOffset(86,82),
-	UDim2.fromOffset(10,42),
-	C.Blue
+	UDim2.fromOffset(PX(8), PX(31)),
+	UDim2.fromOffset(PX(88), PX(92)),
+	Color3.fromRGB(37, 54, 69),
+	Color3.fromRGB(0, 220, 255)
 )
 
-local Descend=MakeButton(
+local DescendButton = MakeButton(
 	FlyPad,
-	"−",
-	UDim2.fromOffset(86,82),
-	UDim2.fromOffset(104,42),
-	Color3.fromRGB(115,55,55)
+	"-",
+	UDim2.fromOffset(PX(104), PX(31)),
+	UDim2.fromOffset(PX(88), PX(92)),
+	Color3.fromRGB(37, 54, 69),
+	Color3.fromRGB(0, 220, 255)
 )
 
-Rise.TextSize=28
-Descend.TextSize=28
-
-local function UpdateVertical()
-	VerticalDirection=0
-
-	for _,value in pairs(Held) do
-		VerticalDirection+=value
-	end
-
-	VerticalDirection=math.clamp(VerticalDirection,-1,1)
-end
-
-local function HoldButton(Button,value)
-	Button.InputBegan:Connect(function(input)
-		if input.UserInputType==Enum.UserInputType.Touch
-		or input.UserInputType==Enum.UserInputType.MouseButton1 then
-			if State.Fly then
-				Held[input]=value
-				UpdateVertical()
-			end
-		end
-	end)
-end
-
-HoldButton(Rise,1)
-HoldButton(Descend,-1)
-
-UIS.InputEnded:Connect(function(input)
-	if Held[input] then
-		Held[input]=nil
-		UpdateVertical()
-	end
-end)
-
-UIS.TouchEnded:Connect(function(input)
-	if Held[input] then
-		Held[input]=nil
-		UpdateVertical()
-	end
-end)
+RiseButton.TextSize = PX(27)
+DescendButton.TextSize = PX(27)
 
 local function StopFly()
-	if Velocity then
-		Velocity:Destroy()
-		Velocity=nil
+	if FlyConnection then
+		FlyConnection:Disconnect()
+		FlyConnection = nil
 	end
 
-	if Attachment then
-		Attachment:Destroy()
-		Attachment=nil
+	if FlyVelocity then
+		FlyVelocity:Destroy()
+		FlyVelocity = nil
 	end
 
-	if Humanoid then
-		Humanoid.AutoRotate=OriginalAutoRotate
+	if FlyAttachment then
+		FlyAttachment:Destroy()
+		FlyAttachment = nil
 	end
 
-	table.clear(Held)
-	VerticalDirection=0
-	FlyPad.Visible=false
+	State.Rising = false
+	State.Descending = false
+
+	FlyPad.Visible = false
 end
 
 local function StartFly()
-	if not RootPart or not Humanoid then return end
-
 	StopFly()
 
-	Attachment=Instance.new("Attachment")
-	Attachment.Name="DHubFlyAttachment"
-	Attachment.Parent=RootPart
+	if not Character or not Humanoid or not RootPart then
+		return
+	end
 
-	Velocity=Instance.new("LinearVelocity")
-	Velocity.Name="DHubFlyVelocity"
-	Velocity.Attachment0=Attachment
-	Velocity.RelativeTo=Enum.ActuatorRelativeTo.World
-	Velocity.VelocityConstraintMode=Enum.VelocityConstraintMode.Vector
-	Velocity.ForceLimitsEnabled=false
-	Velocity.VectorVelocity=Vector3.zero
-	Velocity.Parent=RootPart
+	FlyPad.Visible = true
 
-	OriginalAutoRotate=Humanoid.AutoRotate
-	Humanoid.AutoRotate=false
+	FlyAttachment = Instance.new("Attachment")
+	FlyAttachment.Name = "DHubFlyAttachment"
+	FlyAttachment.Parent = RootPart
 
-	FlyPad.Visible=true
-	Humanoid:ChangeState(Enum.HumanoidStateType.Freefall)
+	FlyVelocity = Instance.new("LinearVelocity")
+	FlyVelocity.Name = "DHubFlyVelocity"
+	FlyVelocity.Attachment0 = FlyAttachment
+	FlyVelocity.RelativeTo = Enum.ActuatorRelativeTo.World
+	FlyVelocity.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
+	FlyVelocity.MaxForce = math.huge
+	FlyVelocity.VectorVelocity = Vector3.zero
+	FlyVelocity.Parent = RootPart
+
+	Humanoid.PlatformStand = true
+
+	FlyConnection = RunService.Heartbeat:Connect(function()
+		if not State.Fly or not RootPart or not Humanoid or not FlyVelocity then
+			return
+		end
+
+		local Direction = Humanoid.MoveDirection
+		local Vertical = 0
+
+		if State.Rising then
+			Vertical = Config.FlySpeed
+		elseif State.Descending then
+			Vertical = -Config.FlySpeed
+		end
+
+		FlyVelocity.VectorVelocity =
+			Direction * Config.FlySpeed
+			+ Vector3.new(0, Vertical, 0)
+	end)
 end
 
 local function StopNoClip()
 	if NoClipConnection then
 		NoClipConnection:Disconnect()
-		NoClipConnection=nil
+		NoClipConnection = nil
 	end
 
-	for Part,Original in pairs(CollisionBackup) do
+	for Part, OriginalValue in pairs(CollisionBackup) do
 		if Part and Part.Parent then
-			pcall(function()
-				Part.CanCollide=Original
-			end)
+			Part.CanCollide = OriginalValue
 		end
 	end
 
@@ -421,82 +421,108 @@ end
 local function StartNoClip()
 	StopNoClip()
 
-	NoClipConnection=RunService.Stepped:Connect(function()
-		if not Character then return end
+	NoClipConnection = RunService.Stepped:Connect(function()
+		if not Character then
+			return
+		end
 
-		for _,Part in ipairs(Character:GetDescendants()) do
+		for _, Part in ipairs(Character:GetDescendants()) do
 			if Part:IsA("BasePart") then
-				if CollisionBackup[Part]==nil then
-					CollisionBackup[Part]=Part.CanCollide
+				if CollisionBackup[Part] == nil then
+					CollisionBackup[Part] = Part.CanCollide
 				end
 
-				Part.CanCollide=false
+				Part.CanCollide = false
 			end
 		end
 	end)
 end
 
-local function RefreshToggle(key)
-	local Data=ToggleButtons[key]
-	if not Data then return end
+local function ToggleFly()
+	State.Fly = not State.Fly
 
-	local Enabled=State[key]
+	if State.Fly then
+		StartFly()
+	else
+		StopFly()
 
-	Data.Indicator.BackgroundColor3=Enabled
-		and C.Green
-		or Color3.fromRGB(75,75,75)
-
-	Data.Dot.Position=Enabled
-		and UDim2.fromOffset(18,3)
-		or UDim2.fromOffset(3,3)
-end
-
-local function Toggle(key)
-	State[key]=not State[key]
-
-	if key=="Fly" then
-		if State.Fly then
-			StartFly()
-		else
-			StopFly()
-		end
-
-	elseif key=="Speed" then
 		if Humanoid then
-			Humanoid.WalkSpeed=State.Speed
-				and Config.WalkSpeed
-				or OriginalSpeed
-		end
-
-	elseif key=="NoClip" then
-		if State.NoClip then
-			StartNoClip()
-		else
-			StopNoClip()
+			Humanoid.PlatformStand = false
 		end
 	end
 
-	RefreshToggle(key)
+	RefreshToggle("FLY", State.Fly)
 end
 
-for key,Data in pairs(ToggleButtons) do
-	Data.Button.Activated:Connect(function()
-		Toggle(key)
+local function ToggleSpeed()
+	State.Speed = not State.Speed
+
+	if Humanoid then
+		if State.Speed then
+			Humanoid.WalkSpeed = Config.WalkSpeed
+		else
+			Humanoid.WalkSpeed = OriginalSpeed
+		end
+	end
+
+	RefreshToggle("SPEED", State.Speed)
+end
+
+local function ToggleInfiniteJump()
+	State.InfiniteJump = not State.InfiniteJump
+
+	RefreshToggle("INFINITE JUMP", State.InfiniteJump)
+end
+
+local function ToggleNoClip()
+	State.NoClip = not State.NoClip
+
+	if State.NoClip then
+		StartNoClip()
+	else
+		StopNoClip()
+	end
+
+	RefreshToggle("NO CLIP", State.NoClip)
+end
+
+AddToggle("FLY", 62, ToggleFly)
+AddToggle("SPEED", 124, ToggleSpeed)
+AddToggle("INFINITE JUMP", 186, ToggleInfiniteJump)
+AddToggle("NO CLIP", 248, ToggleNoClip)
+
+local function SetVertical(Button, Value)
+	Button.InputBegan:Connect(function(Input)
+		if Input.UserInputType == Enum.UserInputType.Touch
+			or Input.UserInputType == Enum.UserInputType.MouseButton1 then
+
+			if Value > 0 then
+				State.Rising = true
+			else
+				State.Descending = true
+			end
+		end
+	end)
+
+	Button.InputEnded:Connect(function(Input)
+		if Input.UserInputType == Enum.UserInputType.Touch
+			or Input.UserInputType == Enum.UserInputType.MouseButton1 then
+
+			if Value > 0 then
+				State.Rising = false
+			else
+				State.Descending = false
+			end
+		end
 	end)
 end
 
+SetVertical(RiseButton, 1)
+SetVertical(DescendButton, -1)
+
 UIS.JumpRequest:Connect(function()
-	if State.InfiniteJump and Humanoid and Humanoid.Health>0 then
+	if State.InfiniteJump and Humanoid then
 		Humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
-	end
-end)
-
-RunService.Heartbeat:Connect(function()
-	if State.Fly and Velocity and Humanoid and RootPart then
-		local Direction=Humanoid.MoveDirection*Config.FlySpeed
-		local Vertical=Vector3.new(0,VerticalDirection*Config.VerticalSpeed,0)
-
-		Velocity.VectorVelocity=Direction+Vertical
 	end
 end)
 
@@ -504,18 +530,17 @@ local function SetupCharacter(NewCharacter)
 	StopFly()
 	StopNoClip()
 
-	Character=NewCharacter
-	Humanoid=NewCharacter:WaitForChild("Humanoid")
-	RootPart=NewCharacter:WaitForChild("HumanoidRootPart")
+	Character = NewCharacter
+	Humanoid = Character:WaitForChild("Humanoid")
+	RootPart = Character:WaitForChild("HumanoidRootPart")
 
-	OriginalSpeed=Humanoid.WalkSpeed
-	OriginalAutoRotate=Humanoid.AutoRotate
+	OriginalSpeed = Humanoid.WalkSpeed
 
-	Humanoid.UseJumpPower=true
-	Humanoid.JumpPower=Config.JumpPower
+	Humanoid.UseJumpPower = true
+	Humanoid.JumpPower = Config.JumpPower
 
 	if State.Speed then
-		Humanoid.WalkSpeed=Config.WalkSpeed
+		Humanoid.WalkSpeed = Config.WalkSpeed
 	end
 
 	if State.Fly then
@@ -525,92 +550,81 @@ local function SetupCharacter(NewCharacter)
 	if State.NoClip then
 		StartNoClip()
 	end
-
-	for key in pairs(ToggleButtons) do
-		RefreshToggle(key)
-	end
 end
 
-Player.CharacterAdded:Connect(SetupCharacter)
+CharacterConnection = Player.CharacterAdded:Connect(SetupCharacter)
 
 if Player.Character then
-	task.spawn(SetupCharacter,Player.Character)
+	task.spawn(SetupCharacter, Player.Character)
 end
 
 local function UpdateScale()
-	local Camera=workspace.CurrentCamera
-	if not Camera then return end
+	local Camera = workspace.CurrentCamera
 
-	local View=Camera.ViewportSize
+	if not Camera then
+		return
+	end
 
-	MenuScale=math.max(
-		.3,
-		math.min(1,(View.X-24)/500,(View.Y-24)/370)
+	local Viewport = Camera.ViewportSize
+
+	local MaxWidth = math.max(1, Viewport.X - PX(24))
+	local MaxHeight = math.max(1, Viewport.Y - PX(24))
+
+	local WidthScale = MaxWidth / PX(500)
+	local HeightScale = MaxHeight / PX(370)
+
+	MenuScale.Scale = math.clamp(
+		math.min(1, WidthScale, HeightScale),
+		0.35,
+		1
 	)
-
-	MenuScaleUI.Scale=MenuScale
 end
 
 local function OpenMenu()
-	if MenuBusy or MenuOpen then return end
+	State.MenuOpen = true
 
-	MenuBusy=true
-	MenuOpen=true
-	Menu.Visible=true
-	Launcher.Visible=false
-	MenuScaleUI.Scale=MenuScale*.88
+	Menu.Visible = true
+	MenuScale.Scale = 0.85
+
+	UpdateScale()
 
 	TweenService:Create(
-		MenuScaleUI,
-		TweenInfo.new(.22,Enum.EasingStyle.Back,Enum.EasingDirection.Out),
-		{Scale=MenuScale}
+		MenuScale,
+		TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{Scale = MenuScale.Scale}
 	):Play()
-
-	task.delay(.23,function()
-		MenuBusy=false
-	end)
 end
 
 local function CloseMenu()
-	if MenuBusy or not MenuOpen then return end
+	State.MenuOpen = false
 
-	MenuBusy=true
-	MenuOpen=false
-
-	local Animation=TweenService:Create(
-		MenuScaleUI,
-		TweenInfo.new(.16,Enum.EasingStyle.Quad,Enum.EasingDirection.In),
-		{Scale=MenuScale*.88}
+	local Tween = TweenService:Create(
+		MenuScale,
+		TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+		{Scale = 0.75}
 	)
 
-	Animation:Play()
-	Animation.Completed:Wait()
+	Tween:Play()
 
-	Menu.Visible=false
-	Launcher.Visible=true
-	MenuScaleUI.Scale=MenuScale
-	MenuBusy=false
+	Tween.Completed:Once(function()
+		if not State.MenuOpen then
+			Menu.Visible = false
+		end
+	end)
 end
 
-Launcher.Activated:Connect(OpenMenu)
-Close.Activated:Connect(CloseMenu)
-
-UpdateScale()
-
-if workspace.CurrentCamera then
-	CameraConnection=workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(UpdateScale)
-end
-
-workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
-	if CameraConnection then
-		CameraConnection:Disconnect()
-		CameraConnection=nil
-	end
-
-	local Camera=workspace.CurrentCamera
-
-	if Camera then
-		CameraConnection=Camera:GetPropertyChangedSignal("ViewportSize"):Connect(UpdateScale)
-		UpdateScale()
+Launcher.MouseButton1Click:Connect(function()
+	if State.MenuOpen then
+		CloseMenu()
+	else
+		OpenMenu()
 	end
 end)
+
+CloseButton.MouseButton1Click:Connect(CloseMenu)
+
+if workspace.CurrentCamera then
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(UpdateScale)
+end
+
+UpdateScale()

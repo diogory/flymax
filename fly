@@ -202,7 +202,7 @@ local function NumberInput(Parent, Name, Default, Position, Callback)
 			return
 		end
 
-		Value = math.clamp(Value, 1, 500)
+		Value = math.clamp(Value, 1, 999999)
 		Input.Text = tostring(Value)
 		Callback(Value)
 	end)

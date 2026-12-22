@@ -1,0 +1,590 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Stats = game:GetService("Stats")
+local UIS = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+local TweenService = game:GetService("TweenService")
+
+local Player = Players.LocalPlayer
+
+local function new(class, props, parent)
+    local obj = Instance.new(class)
+    for k, v in pairs(props or {}) do
+        obj[k] = v
+    end
+    obj.Parent = parent
+    return obj
+end
+
+local function corner(obj, radius)
+    new("UICorner", {CornerRadius = UDim.new(0, radius)}, obj)
+end
+
+local function outline(obj)
+    new("UIStroke", {
+        Color = Color3.fromRGB(55, 55, 55),
+        Thickness = 1
+    }, obj)
+end
+
+local function safe(fn, fallback)
+    local ok, result = pcall(fn)
+    return ok and result or fallback
+end
+
+local parent = Player:WaitForChild("PlayerGui")
+if typeof(gethui) == "function" then
+    parent = safe(gethui, parent) or parent
+end
+
+local Gui = new("ScreenGui", {
+    Name = "DHubMonitor",
+    ResetOnSpawn = false,
+    IgnoreGuiInset = true,
+    DisplayOrder = 999999,
+    ZIndexBehavior = Enum.ZIndexBehavior.Global
+}, parent)
+
+local Main = new("Frame", {
+    Size = UDim2.fromOffset(340, 270),
+    Position = UDim2.new(0.5, -170, 0.5, -135),
+    BackgroundColor3 = Color3.fromRGB(19, 19, 19),
+    BorderSizePixel = 0,
+    Visible = false,
+    ClipsDescendants = true,
+    ZIndex = 10
+}, Gui)
+corner(Main, 8)
+outline(Main)
+
+local Header = new("Frame", {
+    Size = UDim2.new(1, 0, 0, 34),
+    BackgroundColor3 = Color3.fromRGB(29, 29, 29),
+    BorderSizePixel = 0,
+    ZIndex = 11
+}, Main)
+
+local Title = new("TextLabel", {
+    Size = UDim2.new(1, -45, 1, 0),
+    Position = UDim2.fromOffset(10, 0),
+    BackgroundTransparency = 1,
+    Text = "D HUB | MONITOR",
+    TextColor3 = Color3.new(1, 1, 1),
+    TextSize = 12,
+    Font = Enum.Font.GothamBold,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    ZIndex = 12
+}, Header)
+
+local Close = new("TextButton", {
+    Size = UDim2.fromOffset(26, 25),
+    Position = UDim2.new(1, -31, 0, 4),
+    BackgroundColor3 = Color3.fromRGB(48, 48, 48),
+    BorderSizePixel = 0,
+    Text = "×",
+    TextColor3 = Color3.new(1, 1, 1),
+    TextSize = 17,
+    ZIndex = 12
+}, Header)
+corner(Close, 5)
+
+local Tabs = new("Frame", {
+    Size = UDim2.new(1, -12, 0, 29),
+    Position = UDim2.fromOffset(6, 39),
+    BackgroundTransparency = 1,
+    ZIndex = 11
+}, Main)
+
+new("UIListLayout", {
+    FillDirection = Enum.FillDirection.Horizontal,
+    HorizontalAlignment = Enum.HorizontalAlignment.Center,
+    VerticalAlignment = Enum.VerticalAlignment.Center,
+    Padding = UDim.new(0, 5)
+}, Tabs)
+
+local Content = new("Frame", {
+    Size = UDim2.new(1, -12, 1, -76),
+    Position = UDim2.fromOffset(6, 72),
+    BackgroundTransparency = 1,
+    ClipsDescendants = true,
+    ZIndex = 11
+}, Main)
+
+local Values = {}
+local Pages = {}
+local CopyItems = {}
+
+local function makePage(name)
+    local page = new("ScrollingFrame", {
+        Name = name,
+        Size = UDim2.fromScale(1, 1),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ScrollBarThickness = 3,
+        ScrollBarImageColor3 = Color3.fromRGB(95, 95, 95),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        CanvasSize = UDim2.fromOffset(0, 0),
+        Visible = false,
+        ZIndex = 12
+    }, Content)
+
+    new("UIPadding", {
+        PaddingTop = UDim.new(0, 3),
+        PaddingLeft = UDim.new(0, 3),
+        PaddingRight = UDim.new(0, 3),
+        PaddingBottom = UDim.new(0, 5)
+    }, page)
+
+    Pages[name] = page
+    return page
+end
+
+local function makeGrid(name)
+    local page = makePage(name)
+
+    new("UIGridLayout", {
+        CellSize = UDim2.new(0.5, -5, 0, 45),
+        CellPadding = UDim2.fromOffset(7, 7),
+        SortOrder = Enum.SortOrder.LayoutOrder
+    }, page)
+
+    return page
+end
+
+local function tile(parent, key, label, order)
+    local box = new("Frame", {
+        BackgroundColor3 = Color3.fromRGB(31, 31, 31),
+        BorderSizePixel = 0,
+        LayoutOrder = order,
+        ZIndex = 13
+    }, parent)
+    corner(box, 5)
+    outline(box)
+
+    new("TextLabel", {
+        Size = UDim2.new(1, -10, 0, 16),
+        Position = UDim2.fromOffset(5, 3),
+        BackgroundTransparency = 1,
+        Text = label,
+        TextColor3 = Color3.fromRGB(155, 155, 155),
+        TextSize = 9,
+        Font = Enum.Font.Gotham,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 14
+    }, box)
+
+    Values[key] = new("TextLabel", {
+        Size = UDim2.new(1, -10, 0, 19),
+        Position = UDim2.fromOffset(5, 21),
+        BackgroundTransparency = 1,
+        Text = "N/A",
+        TextColor3 = Color3.new(1, 1, 1),
+        TextSize = 11,
+        Font = Enum.Font.GothamBold,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        ZIndex = 14
+    }, box)
+end
+
+local function addTiles(page, entries)
+    for i, entry in ipairs(entries) do
+        tile(page, entry[1], entry[2], i)
+    end
+end
+
+local Movement = makeGrid("Movement")
+local FPS = makeGrid("FPS")
+local System = makeGrid("System")
+local Copy = makePage("Copy")
+
+addTiles(Movement, {
+    {"Position", "Position"},
+    {"Velocity", "Velocity"},
+    {"Speed", "Move Speed"},
+    {"WalkSpeed", "Walk Speed"},
+    {"JumpPower", "Jump Power"},
+    {"Health", "Health"},
+    {"State", "Character State"},
+    {"Grounded", "Grounded"}
+})
+
+addTiles(FPS, {
+    {"CurrentFPS", "Current FPS"},
+    {"AverageFPS", "Average FPS"},
+    {"MinimumFPS", "Minimum FPS"},
+    {"MaximumFPS", "Maximum FPS"},
+    {"FrameTime", "Frame Time"},
+    {"Ping", "Network Ping"}
+})
+
+addTiles(System, {
+    {"Platform", "Platform"},
+    {"Screen", "Screen Resolution"},
+    {"Camera", "Camera FOV"},
+    {"Memory", "Lua Memory"},
+    {"PlaceId", "Place ID"},
+    {"JobId", "Server ID"}
+})
+
+new("UIListLayout", {
+    Padding = UDim.new(0, 4),
+    SortOrder = Enum.SortOrder.LayoutOrder
+}, Copy)
+
+local function copyText(key)
+    return Values[key] and Values[key].Text or "N/A"
+end
+
+local function copyValue(key, label, button)
+    local fn = setclipboard or toclipboard
+
+    if typeof(fn) ~= "function" then
+        button.Text = "N/A"
+        task.delay(0.8, function()
+            if button.Parent then button.Text = "COPY" end
+        end)
+        return
+    end
+
+    local ok = pcall(fn, label .. ": " .. copyText(key))
+    button.Text = ok and "DONE" or "ERROR"
+
+    task.delay(0.8, function()
+        if button.Parent then button.Text = "COPY" end
+    end)
+end
+
+local function makeCopyRow(key, label, order)
+    local row = new("Frame", {
+        Size = UDim2.new(1, -6, 0, 29),
+        BackgroundColor3 = Color3.fromRGB(30, 30, 30),
+        BorderSizePixel = 0,
+        LayoutOrder = order,
+        ZIndex = 13
+    }, Copy)
+    corner(row, 5)
+
+    new("TextLabel", {
+        Size = UDim2.new(1, -76, 1, 0),
+        Position = UDim2.fromOffset(7, 0),
+        BackgroundTransparency = 1,
+        Text = label .. "  :  " .. copyText(key),
+        TextColor3 = Color3.fromRGB(225, 225, 225),
+        TextSize = 9,
+        Font = Enum.Font.Gotham,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        ZIndex = 14
+    }, row)
+
+    local button = new("TextButton", {
+        Size = UDim2.fromOffset(51, 21),
+        Position = UDim2.new(1, -56, 0.5, -10),
+        BackgroundColor3 = Color3.fromRGB(55, 55, 55),
+        BorderSizePixel = 0,
+        Text = "COPY",
+        TextColor3 = Color3.new(1, 1, 1),
+        TextSize = 8,
+        Font = Enum.Font.GothamBold,
+        ZIndex = 14
+    }, row)
+    corner(button, 4)
+
+    button.MouseButton1Click:Connect(function()
+        copyValue(key, label, button)
+    end)
+
+    CopyItems[#CopyItems + 1] = {
+        key = key,
+        label = label,
+        labelObject = row:FindFirstChildOfClass("TextLabel")
+    }
+end
+
+local copyData = {
+    {"Position", "Position"},
+    {"Velocity", "Velocity"},
+    {"Speed", "Move Speed"},
+    {"WalkSpeed", "Walk Speed"},
+    {"JumpPower", "Jump Power"},
+    {"Health", "Health"},
+    {"State", "Character State"},
+    {"Grounded", "Grounded"},
+    {"CurrentFPS", "Current FPS"},
+    {"AverageFPS", "Average FPS"},
+    {"MinimumFPS", "Minimum FPS"},
+    {"MaximumFPS", "Maximum FPS"},
+    {"FrameTime", "Frame Time"},
+    {"Ping", "Network Ping"},
+    {"Platform", "Platform"},
+    {"Screen", "Screen Resolution"},
+    {"Camera", "Camera FOV"},
+    {"Memory", "Lua Memory"},
+    {"PlaceId", "Place ID"},
+    {"JobId", "Server ID"}
+}
+
+for i, item in ipairs(copyData) do
+    makeCopyRow(item[1], item[2], i)
+end
+
+local CopyAll = new("TextButton", {
+    Size = UDim2.new(1, -6, 0, 27),
+    BackgroundColor3 = Color3.fromRGB(60, 60, 60),
+    BorderSizePixel = 0,
+    Text = "COPY ALL",
+    TextColor3 = Color3.new(1, 1, 1),
+    TextSize = 9,
+    Font = Enum.Font.GothamBold,
+    LayoutOrder = 100,
+    ZIndex = 14
+}, Copy)
+corner(CopyAll, 5)
+
+CopyAll.MouseButton1Click:Connect(function()
+    local lines = {}
+
+    for _, item in ipairs(CopyItems) do
+        lines[#lines + 1] = item.label .. ": " .. copyText(item.key)
+    end
+
+    local fn = setclipboard or toclipboard
+    if typeof(fn) ~= "function" then
+        CopyAll.Text = "CLIPBOARD N/A"
+    else
+        local ok = pcall(fn, table.concat(lines, "\n"))
+        CopyAll.Text = ok and "COPIED" or "ERROR"
+    end
+
+    task.delay(1, function()
+        if CopyAll.Parent then CopyAll.Text = "COPY ALL" end
+    end)
+end)
+
+local TabButtons = {}
+
+local function switchTab(name)
+    for pageName, page in pairs(Pages) do
+        page.Visible = pageName == name
+    end
+
+    for tabName, button in pairs(TabButtons) do
+        button.BackgroundColor3 = tabName == name
+            and Color3.fromRGB(75, 75, 75)
+            or Color3.fromRGB(35, 35, 35)
+    end
+end
+
+for _, name in ipairs({"Movement", "FPS", "System", "Copy"}) do
+    local button = new("TextButton", {
+        Size = UDim2.fromOffset(77, 25),
+        BackgroundColor3 = Color3.fromRGB(35, 35, 35),
+        BorderSizePixel = 0,
+        Text = name,
+        TextColor3 = Color3.new(1, 1, 1),
+        TextSize = 9,
+        Font = Enum.Font.GothamBold,
+        ZIndex = 12
+    }, Tabs)
+    corner(button, 5)
+    TabButtons[name] = button
+
+    button.MouseButton1Click:Connect(function()
+        switchTab(name)
+    end)
+end
+
+switchTab("Movement")
+
+local Icon = new("TextButton", {
+    Size = UDim2.fromOffset(32, 32),
+    Position = UDim2.new(0.5, -16, 0.5, -16),
+    BackgroundColor3 = Color3.new(0, 0, 0),
+    BorderSizePixel = 0,
+    Text = "D",
+    TextColor3 = Color3.new(1, 1, 1),
+    TextSize = 21,
+    Font = Enum.Font.GothamBold,
+    ZIndex = 100
+}, Gui)
+corner(Icon, 6)
+
+local opened = false
+
+local function toggleMenu()
+    opened = not opened
+
+    if opened then
+        Main.Visible = true
+        Main.Size = UDim2.fromOffset(320, 250)
+        Main.Position = UDim2.new(0.5, -160, 0.5, -125)
+
+        TweenService:Create(Main, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+            Size = UDim2.fromOffset(340, 270),
+            Position = UDim2.new(0.5, -170, 0.5, -135)
+        }):Play()
+    else
+        local tween = TweenService:Create(Main, TweenInfo.new(0.15), {
+            Size = UDim2.fromOffset(320, 250),
+            Position = UDim2.new(0.5, -160, 0.5, -125)
+        })
+
+        tween:Play()
+        tween.Completed:Once(function()
+            if not opened then Main.Visible = false end
+        end)
+    end
+end
+
+Icon.MouseButton1Click:Connect(toggleMenu)
+Close.MouseButton1Click:Connect(toggleMenu)
+
+local function draggable(object, handle)
+    local active = false
+    local startInput
+    local startPosition
+    local movementInput
+
+    handle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+            active = true
+            startInput = input.Position
+            startPosition = object.Position
+
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    active = false
+                end
+            end)
+        end
+    end)
+
+    handle.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement
+            or input.UserInputType == Enum.UserInputType.Touch then
+            movementInput = input
+        end
+    end)
+
+    UIS.InputChanged:Connect(function(input)
+        if active and input == movementInput then
+            local delta = input.Position - startInput
+            object.Position = UDim2.new(
+                startPosition.X.Scale,
+                startPosition.X.Offset + delta.X,
+                startPosition.Y.Scale,
+                startPosition.Y.Offset + delta.Y
+            )
+        end
+    end)
+end
+
+draggable(Icon, Icon)
+draggable(Main, Header)
+
+local samples = {}
+local fpsMin = math.huge
+local fpsMax = 0
+local updateTimer = 0
+
+local function setValue(key, value)
+    if Values[key] then
+        Values[key].Text = tostring(value)
+    end
+end
+
+local function updateMovement()
+    local character = Player.Character
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+
+    if not humanoid or not root then
+        for _, key in ipairs({
+            "Position", "Velocity", "Speed", "WalkSpeed",
+            "JumpPower", "Health", "State", "Grounded"
+        }) do
+            setValue(key, "N/A")
+        end
+        return
+    end
+
+    local p = root.Position
+    local v = root.AssemblyLinearVelocity
+
+    setValue("Position", string.format("%.1f, %.1f, %.1f", p.X, p.Y, p.Z))
+    setValue("Velocity", string.format("%.1f, %.1f, %.1f", v.X, v.Y, v.Z))
+    setValue("Speed", string.format("%.1f studs/s", v.Magnitude))
+    setValue("WalkSpeed", string.format("%.1f", humanoid.WalkSpeed))
+    setValue("JumpPower", string.format("%.1f", humanoid.JumpPower))
+    setValue("Health", string.format("%.1f / %.1f", humanoid.Health, humanoid.MaxHealth))
+    setValue("State", tostring(humanoid:GetState()):gsub("Enum.HumanoidStateType.", ""))
+    setValue("Grounded", humanoid.FloorMaterial == Enum.Material.Air and "No" or "Yes")
+end
+
+local function updateFPS(dt)
+    local fps = dt > 0 and 1 / dt or 0
+
+    samples[#samples + 1] = fps
+    if #samples > 100 then
+        table.remove(samples, 1)
+    end
+
+    fpsMin = math.min(fpsMin, fps)
+    fpsMax = math.max(fpsMax, fps)
+
+    local total = 0
+    for _, value in ipairs(samples) do
+        total += value
+    end
+
+    setValue("CurrentFPS", string.format("%.0f", fps))
+    setValue("AverageFPS", string.format("%.0f", total / #samples))
+    setValue("MinimumFPS", string.format("%.0f", fpsMin))
+    setValue("MaximumFPS", string.format("%.0f", fpsMax))
+    setValue("FrameTime", string.format("%.2f ms", dt * 1000))
+end
+
+local function updateSystem()
+    local camera = Workspace.CurrentCamera
+    local viewport = camera and camera.ViewportSize or Vector2.zero
+
+    local platform = UIS.TouchEnabled and "Mobile"
+        or UIS.GamepadEnabled and "Gamepad"
+        or "PC"
+
+    setValue("Platform", platform)
+    setValue("Screen", string.format("%d x %d", viewport.X, viewport.Y))
+    setValue("Camera", camera and string.format("%.1f°", camera.FieldOfView) or "N/A")
+    setValue("Memory", string.format("%.1f MB", collectgarbage("count") / 1024))
+    setValue("PlaceId", game.PlaceId)
+    setValue("JobId", game.JobId ~= "" and game.JobId or "N/A")
+
+    setValue("Ping", safe(function()
+        return Stats.Network.ServerStatsItem["Data Ping"]:GetValueString()
+    end, "N/A"))
+end
+
+for _, item in ipairs(CopyItems) do
+    local label = item.labelObject
+    local key = item.key
+
+    task.spawn(function()
+        while Gui.Parent and label.Parent do
+            label.Text = item.label .. "  :  " .. copyText(key)
+            task.wait(0.1)
+        end
+    end)
+end
+
+RunService.RenderStepped:Connect(function(dt)
+    updateFPS(dt)
+
+    updateTimer += dt
+    if updateTimer >= 0.1 then
+        updateTimer = 0
+        updateMovement()
+        updateSystem()
+    end
+end)
